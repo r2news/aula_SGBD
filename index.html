@@ -1,0 +1,1670 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SGBD e SQL — Aula Completa | Prof. Reinaldo Rodrigues</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Sora:wght@300;400;600;800&display=swap" rel="stylesheet">
+<style>
+/* ══════════════════════════════════════════
+   DESIGN TOKENS
+══════════════════════════════════════════ */
+:root {
+  --bg: #07090f;
+  --surface: #0f1420;
+  --surface2: #161e2e;
+  --border: #1c2540;
+  --text: #e2e8f0;
+  --muted: #4a5680;
+  --code-bg: #040608;
+
+  /* PARTE 1 — azul ciano frio */
+  --p1: #22d3ee;
+  --p1-dim: rgba(34,211,238,.08);
+  --p1-border: rgba(34,211,238,.22);
+  --p1-glow: rgba(34,211,238,.15);
+
+  /* PARTE 2 — violeta quente */
+  --p2: #a78bfa;
+  --p2-dim: rgba(167,139,250,.08);
+  --p2-border: rgba(167,139,250,.22);
+  --p2-glow: rgba(167,139,250,.15);
+
+  /* Acentos neutros */
+  --green: #34d399;
+  --orange: #fb923c;
+  --yellow: #fbbf24;
+  --red: #f87171;
+  --pink: #f472b6;
+
+  /* Parte ativa (atualizada via JS) */
+  --part-color: var(--p1);
+  --part-dim: var(--p1-dim);
+  --part-border: var(--p1-border);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Sora', sans-serif;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ══════════════════════════════════════════
+   SLIDE ENGINE
+══════════════════════════════════════════ */
+.slideshow { width: 100%; height: 100vh; position: relative; }
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 52px 64px 80px;
+  opacity: 0;
+  transform: translateX(56px);
+  transition: opacity .42s cubic-bezier(.4,0,.2,1),
+              transform .42s cubic-bezier(.4,0,.2,1);
+  pointer-events: none;
+}
+.slide.active { opacity: 1; transform: translateX(0); pointer-events: all; }
+.slide.exit   { opacity: 0; transform: translateX(-56px); }
+
+/* ══════════════════════════════════════════
+   BARRA LATERAL DE PARTE (indicador fixo)
+══════════════════════════════════════════ */
+#partStrip {
+  position: fixed;
+  left: 0; top: 0; bottom: 0;
+  width: 6px;
+  transition: background .5s ease;
+  z-index: 300;
+}
+
+/* ══════════════════════════════════════════
+   HUD SUPERIOR
+══════════════════════════════════════════ */
+#hud {
+  position: fixed;
+  top: 0; left: 6px; right: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  gap: 16px;
+  background: rgba(7,9,15,.88);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  z-index: 200;
+}
+
+#partBadge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 2.5px;
+  font-weight: 700;
+  padding: 4px 14px;
+  border-radius: 100px;
+  border: 1px solid;
+  transition: all .5s ease;
+  flex-shrink: 0;
+}
+
+#partBadge.p1 {
+  color: var(--p1);
+  border-color: var(--p1-border);
+  background: var(--p1-dim);
+}
+#partBadge.p2 {
+  color: var(--p2);
+  border-color: var(--p2-border);
+  background: var(--p2-dim);
+}
+
+#hudSep { color: var(--muted); font-size: 16px; }
+
+#hudTitle {
+  font-size: 12px;
+  color: var(--muted);
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 1px;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progress-bar {
+  position: fixed;
+  top: 48px; left: 6px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--p1), var(--p2));
+  transition: width .4s ease;
+  z-index: 200;
+}
+
+/* ══════════════════════════════════════════
+   NAV INFERIOR
+══════════════════════════════════════════ */
+.nav {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15,20,32,.92);
+  border: 1px solid var(--border);
+  border-radius: 50px;
+  padding: 8px 20px;
+  backdrop-filter: blur(12px);
+  z-index: 100;
+  transition: border-color .5s;
+}
+
+.nav button {
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px 14px;
+  border-radius: 8px;
+  transition: background .2s, color .2s;
+  font-family: 'JetBrains Mono', monospace;
+}
+.nav button:hover { background: var(--surface2); }
+.nav button:disabled { color: var(--muted); cursor: not-allowed; }
+
+.nav-divider { width: 1px; height: 20px; background: var(--border); }
+
+#progressText {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 80px;
+  text-align: center;
+}
+
+/* mini dots */
+.part-dots { display: flex; gap: 6px; align-items: center; }
+.part-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+  transition: all .3s;
+}
+.part-dot.p1.active { background: var(--p1); border-color: var(--p1); }
+.part-dot.p2.active { background: var(--p2); border-color: var(--p2); }
+
+/* kbd hint */
+.kbd-hint {
+  position: fixed;
+  top: 14px; right: 24px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  z-index: 300;
+}
+
+/* ══════════════════════════════════════════
+   TYPOGRAPHY
+══════════════════════════════════════════ */
+h1 { font-size: clamp(30px,4.8vw,58px); font-weight: 800; line-height: 1.1; }
+h2 { font-size: clamp(20px,3.2vw,40px); font-weight: 800; line-height: 1.15; }
+h3 { font-size: clamp(16px,2.2vw,26px); font-weight: 600; }
+p, li { font-size: clamp(13px,1.5vw,18px); line-height: 1.75; color: #94a3b8; }
+li { margin-bottom: 4px; }
+
+.tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+
+/* ══════════════════════════════════════════
+   COVERS
+══════════════════════════════════════════ */
+.slide-cover { text-align: center; }
+
+.slide-cover.main-cover {
+  background:
+    radial-gradient(ellipse at 10% 60%, rgba(34,211,238,.07) 0%,transparent 55%),
+    radial-gradient(ellipse at 90% 30%, rgba(167,139,250,.07) 0%,transparent 55%),
+    var(--bg);
+}
+
+.slide-cover.p1-cover {
+  background:
+    radial-gradient(ellipse at 20% 50%, rgba(34,211,238,.1) 0%,transparent 60%),
+    radial-gradient(ellipse at 80% 80%, rgba(34,211,238,.04) 0%,transparent 50%),
+    var(--bg);
+}
+
+.slide-cover.p2-cover {
+  background:
+    radial-gradient(ellipse at 20% 50%, rgba(167,139,250,.1) 0%,transparent 60%),
+    radial-gradient(ellipse at 80% 80%, rgba(167,139,250,.04) 0%,transparent 50%),
+    var(--bg);
+}
+
+.slide-cover.transition-cover {
+  background:
+    linear-gradient(135deg, rgba(34,211,238,.06) 0%, rgba(167,139,250,.06) 100%),
+    var(--bg);
+}
+
+/* super badge na capa principal */
+.super-badge {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-bottom: 28px;
+}
+
+.s-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 2px;
+  padding: 5px 16px;
+  border-radius: 100px;
+  border: 1px solid;
+  font-weight: 700;
+}
+.s-badge.p1 { color: var(--p1); border-color: var(--p1-border); background: var(--p1-dim); }
+.s-badge.p2 { color: var(--p2); border-color: var(--p2-border); background: var(--p2-dim); }
+
+.subtitle {
+  font-size: clamp(14px,1.7vw,21px);
+  color: var(--muted);
+  margin-top: 16px;
+  max-width: 620px;
+  line-height: 1.6;
+}
+
+/* ══════════════════════════════════════════
+   LAYOUT HELPERS
+══════════════════════════════════════════ */
+.slide-header {
+  width: 100%;
+  max-width: 1100px;
+  margin-bottom: 22px;
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  width: 100%;
+  max-width: 1080px;
+}
+
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 16px;
+  width: 100%;
+  max-width: 1060px;
+}
+
+/* ══════════════════════════════════════════
+   CARD
+══════════════════════════════════════════ */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  transition: border-color .3s;
+}
+.card:hover { border-color: var(--p1); }
+.card .icon { font-size: 28px; margin-bottom: 10px; display: block; }
+.card h4 { font-size: clamp(13px,1.4vw,17px); font-weight: 600; margin-bottom: 6px; color: var(--text); }
+.card p  { font-size: clamp(11px,1.15vw,14px); }
+
+/* ══════════════════════════════════════════
+   TABLE
+══════════════════════════════════════════ */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(11px,1.2vw,15px);
+}
+.data-table th {
+  background: var(--surface2);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 2px solid;
+}
+.data-table.p1 th { color: var(--p1); border-color: var(--p1); }
+.data-table.p2 th { color: var(--p2); border-color: var(--p2); }
+.data-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  color: #94a3b8;
+  vertical-align: top;
+}
+.data-table tr:hover td { background: var(--surface); color: var(--text); }
+.data-table td:first-child { font-weight: 600; color: var(--text); }
+
+/* ══════════════════════════════════════════
+   CALLOUT
+══════════════════════════════════════════ */
+.callout {
+  border-left: 4px solid var(--p1);
+  background: var(--p1-dim);
+  border-radius: 0 12px 12px 0;
+  padding: 14px 18px;
+  width: 100%;
+}
+.callout.p2 { border-color: var(--p2); background: var(--p2-dim); }
+.callout.warn  { border-color: var(--yellow); background: rgba(251,191,36,.05); }
+.callout.danger{ border-color: var(--red);    background: rgba(248,113,113,.05); }
+.callout.ok    { border-color: var(--green);  background: rgba(52,211,153,.05); }
+.callout.info  { border-color: var(--orange); background: rgba(251,146,60,.05); }
+
+.callout-title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  color: var(--p1);
+}
+.callout.p2 .callout-title { color: var(--p2); }
+.callout.warn  .callout-title { color: var(--yellow); }
+.callout.danger .callout-title { color: var(--red); }
+.callout.ok    .callout-title { color: var(--green); }
+.callout.info  .callout-title { color: var(--orange); }
+.callout p { font-size: clamp(12px,1.3vw,16px); }
+
+/* ══════════════════════════════════════════
+   LIST
+══════════════════════════════════════════ */
+.slide-list {
+  list-style: none;
+  max-width: 880px;
+  width: 100%;
+}
+.slide-list li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: clamp(13px,1.45vw,17px);
+  color: #94a3b8;
+}
+.slide-list li:last-child { border-bottom: none; }
+.slide-list li .bullet {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+/* ══════════════════════════════════════════
+   CODE
+══════════════════════════════════════════ */
+.code-block {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 24px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(11px,1.2vw,14px);
+  line-height: 1.9;
+  overflow-x: auto;
+  width: 100%;
+  position: relative;
+}
+.code-block::before {
+  content: attr(data-lang);
+  position: absolute;
+  top: 8px; right: 14px;
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.kw  { color: var(--p2); font-weight: 700; }
+.fn  { color: var(--p1); }
+.str { color: var(--green); }
+.num { color: var(--orange); }
+.cmt { color: var(--muted); font-style: italic; }
+.tbl { color: var(--pink); }
+
+/* ══════════════════════════════════════════
+   RESULT TABLE (query output)
+══════════════════════════════════════════ */
+.result-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(10px,1.1vw,13px);
+}
+.result-table th {
+  background: rgba(34,211,238,.08);
+  color: var(--p1);
+  padding: 7px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--p1);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.result-table td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+  color: #94a3b8;
+}
+
+/* ══════════════════════════════════════════
+   SQL GROUPS
+══════════════════════════════════════════ */
+.sql-groups {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: 14px;
+  max-width: 1060px;
+  width: 100%;
+}
+.sql-group {
+  border-radius: 14px;
+  padding: 20px 16px;
+  text-align: center;
+  border: 1px solid transparent;
+  transition: transform .25s;
+}
+.sql-group:hover { transform: translateY(-3px); }
+.sql-group.ddl { background:rgba(34,211,238,.06); border-color:rgba(34,211,238,.22); }
+.sql-group.dml { background:rgba(167,139,250,.06); border-color:rgba(167,139,250,.22); }
+.sql-group.dql { background:rgba(52,211,153,.06); border-color:rgba(52,211,153,.22); }
+.sql-group.dcl { background:rgba(251,146,60,.06); border-color:rgba(251,146,60,.22); }
+.sql-group .g-label { font-family:'JetBrains Mono',monospace; font-size:20px; font-weight:700; margin-bottom:3px; }
+.sql-group.ddl .g-label { color: var(--p1); }
+.sql-group.dml .g-label { color: var(--p2); }
+.sql-group.dql .g-label { color: var(--green); }
+.sql-group.dcl .g-label { color: var(--orange); }
+.sql-group .g-name { font-size:10px; color:var(--muted); letter-spacing:1px; margin-bottom:12px; }
+.sql-group .g-desc { font-size:clamp(11px,1.1vw,13px); margin-bottom:12px; line-height:1.5; }
+.sql-group .g-cmds { font-family:'JetBrains Mono',monospace; font-size:11px; background:rgba(0,0,0,.3); border-radius:8px; padding:7px 10px; color:var(--text); }
+
+/* pilares CIA */
+.pillar-row { display:flex; gap:18px; max-width:1020px; width:100%; }
+.pillar { flex:1; background:var(--surface); border-radius:14px; padding:24px 18px; text-align:center; border:1px solid var(--border); position:relative; overflow:hidden; }
+.pillar::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; }
+.pillar.c { border-color:rgba(34,211,238,.3); }
+.pillar.c::before { background:var(--p1); }
+.pillar.i { border-color:rgba(167,139,250,.3); }
+.pillar.i::before { background:var(--p2); }
+.pillar.a { border-color:rgba(52,211,153,.3); }
+.pillar.a::before { background:var(--green); }
+.pillar .p-icon { font-size:36px; margin-bottom:10px; }
+.pillar h4 { font-size:clamp(14px,1.6vw,20px); font-weight:700; margin-bottom:8px; }
+.pillar p  { font-size:clamp(11px,1.15vw,14px); }
+
+/* backup cards */
+.backup-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; max-width:1040px; width:100%; }
+.backup-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px 12px; text-align:center; }
+.backup-card .b-icon { font-size:28px; margin-bottom:8px; }
+.backup-card h5 { font-size:clamp(11px,1.1vw,14px); font-weight:700; margin-bottom:6px; color:var(--p1); }
+.backup-card p  { font-size:clamp(10px,1vw,12px); line-height:1.5; }
+
+/* obj grid */
+.obj-list { display:grid; grid-template-columns:1fr 1fr; gap:12px; max-width:980px; width:100%; }
+.obj-item { display:flex; gap:10px; align-items:flex-start; background:var(--surface); border-radius:10px; padding:14px 16px; border:1px solid var(--border); }
+.obj-num  { font-family:'JetBrains Mono',monospace; color:var(--p1); font-size:12px; font-weight:700; flex-shrink:0; margin-top:2px; }
+.obj-item p { font-size:clamp(11px,1.2vw,14px); margin:0; }
+
+/* glossary */
+.glos-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; max-width:980px; width:100%; }
+.glos-item { display:flex; gap:12px; align-items:flex-start; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:10px 14px; }
+.glos-term { font-family:'JetBrains Mono',monospace; font-size:clamp(11px,1.15vw,14px); font-weight:700; color:var(--p2); min-width:130px; flex-shrink:0; }
+.glos-item p { font-size:clamp(10px,1.1vw,13px); margin:0; }
+
+/* cmd quick ref */
+.cmd-table { width:100%; max-width:1040px; border-collapse:collapse; font-size:clamp(10px,1.15vw,13px); }
+.cmd-table th { background:var(--surface2); color:var(--p2); font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:2px; text-transform:uppercase; padding:8px 12px; text-align:left; border-bottom:2px solid var(--border); }
+.cmd-table td { padding:7px 12px; border-bottom:1px solid var(--border); color:#94a3b8; }
+.cmd-table td:first-child { font-family:'JetBrains Mono',monospace; font-weight:700; color:var(--p2); }
+.cmd-table td:last-child  { font-family:'JetBrains Mono',monospace; color:var(--green); font-size:11px; }
+.cmd-table tr:hover td { background:var(--surface); }
+
+/* sgbd pills */
+.sgbd-pills { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-start; margin-top:10px; }
+.sgbd-pill { background:var(--surface2); border:1px solid var(--border); border-radius:100px; padding:8px 18px; font-family:'JetBrains Mono',monospace; font-size:clamp(11px,1.2vw,15px); font-weight:700; color:var(--text); transition:all .25s; }
+.sgbd-pill:hover { border-color:var(--p1); color:var(--p1); }
+
+/* tool chips */
+.tool-row { display:flex; flex-wrap:wrap; gap:10px; }
+.tool-chip { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px 16px; font-family:'JetBrains Mono',monospace; font-size:clamp(11px,1.2vw,14px); font-weight:700; transition:all .2s; cursor:default; }
+.tool-chip:hover { border-color:var(--p2); color:var(--p2); transform:translateY(-2px); }
+
+/* fn cards */
+.fn-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; width:100%; }
+.fn-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 10px; text-align:center; }
+.fn-card .fn-name { font-family:'JetBrains Mono',monospace; font-size:clamp(13px,1.3vw,17px); font-weight:700; color:var(--p1); margin-bottom:5px; }
+.fn-card p { font-size:clamp(10px,1vw,12px); }
+
+/* activity */
+.activity { background:var(--surface); border:2px dashed var(--green); border-radius:14px; padding:28px 32px; max-width:800px; width:100%; text-align:center; }
+.activity h3 { color:var(--green); margin-bottom:10px; font-size:clamp(16px,1.9vw,24px); }
+
+/* transition slide inner */
+.transition-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  max-width: 800px;
+  width: 100%;
+}
+.t-divider {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+}
+.t-divider-line { flex: 1; height: 1px; background: var(--border); }
+.t-divider-icon { font-size: 24px; }
+
+.part-summary-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 20px;
+  align-items: center;
+  width: 100%;
+}
+.part-box {
+  border-radius: 14px;
+  padding: 20px 22px;
+  border: 1px solid;
+}
+.part-box.done {
+  background: rgba(34,211,238,.05);
+  border-color: rgba(34,211,238,.25);
+  opacity: .6;
+}
+.part-box.next {
+  background: rgba(167,139,250,.07);
+  border-color: rgba(167,139,250,.4);
+}
+.part-box .pb-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.part-box.done .pb-tag { color: var(--p1); }
+.part-box.next .pb-tag { color: var(--p2); }
+.part-box h3 { font-size: clamp(14px,1.5vw,18px); margin-bottom: 6px; }
+.part-box ul { list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.part-box ul li { font-size: clamp(11px,1.1vw,13px); color: var(--muted); }
+.part-arrow { font-size: 32px; color: var(--p2); flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<!-- BARRA LATERAL DE PARTE -->
+<div id="partStrip"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <span id="partBadge" class="p1">PARTE 1</span>
+  <span id="hudSep">·</span>
+  <span id="hudTitle">Banco de Dados no Cotidiano</span>
+</div>
+
+<div class="progress-bar" id="progressBar"></div>
+<div class="kbd-hint">← → NAVEGAR &nbsp;|&nbsp; F TELA CHEIA</div>
+
+<div class="slideshow" id="slideshow">
+
+<!-- ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+     CAPA GERAL
+▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ -->
+<div class="slide slide-cover main-cover active"
+     data-part="0" data-title="Capa — Aula Completa">
+  <div class="super-badge">
+    <span class="s-badge p1">PARTE 1 · FUNDAMENTOS</span>
+    <span class="s-badge p2">PARTE 2 · SQL NA PRÁTICA</span>
+  </div>
+  <div class="tag" style="color:var(--muted);">Banco de Dados · Prof. Reinaldo Rodrigues</div>
+  <h1>Sistemas de Gerenciamento<br>de <span style="color:var(--p1);">Banco de Dados</span> e <span style="color:var(--p2);">SQL</span></h1>
+  <p class="subtitle">Fundamentos de SGBD, segurança, backup, MySQL e comandos SQL na prática</p>
+  <div style="margin-top:36px; display:flex; gap:24px; align-items:center;">
+    <div style="text-align:center;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:2px; color:var(--muted); margin-bottom:5px;">CARGA HORÁRIA</div>
+      <div style="font-size:20px; font-weight:700; color:var(--p1);">~2 horas</div>
+    </div>
+    <div style="width:1px; height:36px; background:var(--border);"></div>
+    <div style="text-align:center;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:2px; color:var(--muted); margin-bottom:5px;">TOTAL DE SLIDES</div>
+      <div id="totalSlides" style="font-size:20px; font-weight:700; color:var(--p2);">—</div>
+    </div>
+    <div style="width:1px; height:36px; background:var(--border);"></div>
+    <div style="text-align:center;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:2px; color:var(--muted); margin-bottom:5px;">PARTES</div>
+      <div style="font-size:20px; font-weight:700; color:var(--green);">2</div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+     ██████  PARTE 1 — FUNDAMENTOS
+════════════════════════════════════════ -->
+
+<!-- CAPA P1 -->
+<div class="slide slide-cover p1-cover"
+     data-part="1" data-title="Abertura — Parte 1: Fundamentos">
+  <div class="tag" style="color:var(--p1);">Parte 1 de 2 · Fundamentos</div>
+  <h1 style="color:var(--p1);">Fundamentos de<br>SGBD e Segurança</h1>
+  <p class="subtitle">Banco de dados no cotidiano, SGBD, integridade, segurança, backup e ambiente MySQL</p>
+  <div style="margin-top:28px; display:grid; grid-template-columns:repeat(3,1fr); gap:14px; max-width:700px; width:100%;">
+    <div style="background:rgba(34,211,238,.06); border:1px solid rgba(34,211,238,.2); border-radius:12px; padding:14px; text-align:center;">
+      <div style="font-size:28px; margin-bottom:6px;">🗄️</div>
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p1); letter-spacing:2px;">SGBD</div>
+    </div>
+    <div style="background:rgba(34,211,238,.06); border:1px solid rgba(34,211,238,.2); border-radius:12px; padding:14px; text-align:center;">
+      <div style="font-size:28px; margin-bottom:6px;">🛡️</div>
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p1); letter-spacing:2px;">SEGURANÇA</div>
+    </div>
+    <div style="background:rgba(34,211,238,.06); border:1px solid rgba(34,211,238,.2); border-radius:12px; padding:14px; text-align:center;">
+      <div style="font-size:28px; margin-bottom:6px;">💾</div>
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p1); letter-spacing:2px;">BACKUP</div>
+    </div>
+  </div>
+</div>
+
+<!-- OBJETIVOS -->
+<div class="slide" data-part="1" data-title="Objetivos de Aprendizagem">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">Objetivos de Aprendizagem</div>
+    <h2>O que você vai <span style="color:var(--p1);">saber fazer</span> ao final</h2>
+  </div>
+  <div class="obj-list">
+    <div class="obj-item"><span class="obj-num">01</span><p>Compreender o papel de um Sistema de Gerenciamento de Banco de Dados (SGBD)</p></div>
+    <div class="obj-item"><span class="obj-num">02</span><p>Reconhecer a importância de integridade, segurança, backup e recuperação de falhas</p></div>
+    <div class="obj-item"><span class="obj-num" style="color:var(--p2);">03</span><p>Identificar o MySQL como ambiente prático para banco de dados relacional</p></div>
+    <div class="obj-item"><span class="obj-num" style="color:var(--p2);">04</span><p>Diferenciar os grupos de comandos SQL: DDL, DML, DQL e DCL</p></div>
+    <div class="obj-item"><span class="obj-num" style="color:var(--p2);">05</span><p>Executar comandos básicos para criar tabelas, inserir dados e fazer consultas</p></div>
+    <div class="obj-item"><span class="obj-num" style="color:var(--p2);">06</span><p>Aplicar filtros, ordenação, funções agregadas e consultas aninhadas simples</p></div>
+  </div>
+  <div style="display:flex; gap:10px; margin-top:16px; font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:1.5px; color:var(--muted);">
+    <span style="color:var(--p1);">● 01-02</span> Parte 1 &nbsp;|&nbsp;
+    <span style="color:var(--p2);">● 03-06</span> Parte 2
+  </div>
+</div>
+
+<!-- ROTEIRO P1 -->
+<div class="slide" data-part="1" data-title="Roteiro — Parte 1">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">Parte 1 · Roteiro</div>
+    <h2>O que veremos na <span style="color:var(--p1);">Parte 1</span></h2>
+  </div>
+  <ul class="slide-list">
+    <li><span class="bullet" style="color:var(--p1);">→</span><div><strong style="color:var(--text);">Banco de dados no cotidiano</strong> — onde eles aparecem em sistemas do dia a dia</div></li>
+    <li><span class="bullet" style="color:var(--p1);">→</span><div><strong style="color:var(--text);">O que é um SGBD</strong> — funções, exemplos e analogia da biblioteca</div></li>
+    <li><span class="bullet" style="color:var(--p1);">→</span><div><strong style="color:var(--text);">SGBD Multiusuário e Integridade</strong> — regras que protegem os dados</div></li>
+    <li><span class="bullet" style="color:var(--p1);">→</span><div><strong style="color:var(--text);">Segurança da Informação</strong> — Confidencialidade, Integridade, Disponibilidade</div></li>
+    <li><span class="bullet" style="color:var(--p1);">→</span><div><strong style="color:var(--text);">Backup e Recuperação</strong> — tipos, boas práticas e políticas</div></li>
+    <li><span class="bullet" style="color:var(--p1);">→</span><div><strong style="color:var(--text);">Ambiente MySQL</strong> — modelo relacional e ferramentas de trabalho</div></li>
+  </ul>
+</div>
+
+<!-- BD NO COTIDIANO -->
+<div class="slide" data-part="1" data-title="Banco de Dados no Cotidiano">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">Seção 1 · Contexto</div>
+    <h2>Banco de dados no <span style="color:var(--p1);">cotidiano</span></h2>
+  </div>
+  <table class="data-table p1" style="max-width:960px;">
+    <thead><tr><th>Sistema do dia a dia</th><th>O que o banco de dados armazena</th></tr></thead>
+    <tbody>
+      <tr><td>📱 Aplicativo de banco</td><td>Conta, saldo, transações, chaves Pix e histórico financeiro</td></tr>
+      <tr><td>🏫 Escola ou curso</td><td>Alunos, turmas, notas, frequência e matrículas</td></tr>
+      <tr><td>🛒 Loja virtual</td><td>Produtos, pedidos, clientes, pagamentos e entregas</td></tr>
+      <tr><td>🏥 Posto de saúde</td><td>Pacientes, consultas, prontuários e exames</td></tr>
+      <tr><td>💻 Sistema de chamados</td><td>Solicitações, técnicos, status, prazos e histórico</td></tr>
+      <tr><td>📸 Rede social</td><td>Perfis, publicações, comentários, curtidas e mensagens</td></tr>
+    </tbody>
+  </table>
+  <div class="callout" style="margin-top:16px; max-width:960px;">
+    <div class="callout-title">💡 Pense como profissional de TI</div>
+    <p>Quando um sistema exibe uma informação na tela, ele buscou esse dado em algum banco. Quem aprende banco de dados começa a enxergar o que acontece por trás dos sistemas.</p>
+  </div>
+</div>
+
+<!-- ATIVIDADE REFLEXÃO -->
+<div class="slide slide-cover p1-cover" data-part="1" data-title="Atividade — Reflexão em 3 minutos">
+  <div class="tag" style="color:var(--p1);">Atividade Rápida</div>
+  <div class="activity" style="border-color:var(--p1);">
+    <h3 style="color:var(--p1);">✍️ Reflexão em 3 minutos</h3>
+    <p style="margin-bottom:18px;">Cite três sistemas que você usa e escreva quais dados eles provavelmente armazenam.</p>
+    <div style="display:flex; flex-direction:column; gap:10px; text-align:left;">
+      <div style="background:var(--bg); border-radius:8px; padding:12px 16px; border:1px solid var(--border);">
+        <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p1); margin-bottom:4px; letter-spacing:2px;">SISTEMA 1</div>
+        <div style="font-size:14px; color:var(--muted);">Sistema: _________________ | Dados: _________________________________</div>
+      </div>
+      <div style="background:var(--bg); border-radius:8px; padding:12px 16px; border:1px solid var(--border);">
+        <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p1); margin-bottom:4px; letter-spacing:2px;">SISTEMA 2</div>
+        <div style="font-size:14px; color:var(--muted);">Sistema: _________________ | Dados: _________________________________</div>
+      </div>
+      <div style="background:var(--bg); border-radius:8px; padding:12px 16px; border:1px solid var(--border);">
+        <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p1); margin-bottom:4px; letter-spacing:2px;">SISTEMA 3</div>
+        <div style="font-size:14px; color:var(--muted);">Sistema: _________________ | Dados: _________________________________</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- O QUE É SGBD -->
+<div class="slide" data-part="1" data-title="O que é um SGBD?">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">Seção 2 · Conceito</div>
+    <h2>O que é um <span style="color:var(--p1);">SGBD</span>?</h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div>
+      <p style="font-size:clamp(13px,1.5vw,18px); margin-bottom:16px; color:var(--text);">
+        <strong>S</strong>istema de <strong>G</strong>erenciamento de <strong>B</strong>anco de <strong>D</strong>ados — software que administra dados de forma organizada, segura e acessível.
+      </p>
+      <ul class="slide-list" style="max-width:100%;">
+        <li><span class="bullet">📦</span><div><strong>Armazenamento</strong> — guarda dados estruturados</div></li>
+        <li><span class="bullet">🔍</span><div><strong>Consulta</strong> — busca informações rapidamente</div></li>
+        <li><span class="bullet">✏️</span><div><strong>Manipulação</strong> — inserir, alterar, excluir</div></li>
+        <li><span class="bullet">🔐</span><div><strong>Segurança</strong> — controla permissões de acesso</div></li>
+        <li><span class="bullet">✅</span><div><strong>Integridade</strong> — dados corretos e coerentes</div></li>
+        <li><span class="bullet">💾</span><div><strong>Backup</strong> — protege contra perdas e falhas</div></li>
+        <li><span class="bullet">👥</span><div><strong>Acesso simultâneo</strong> — vários usuários ao mesmo tempo</div></li>
+      </ul>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <div class="tag" style="color:var(--p1); margin-bottom:0;">Exemplos de SGBDs</div>
+      <div class="sgbd-pills">
+        <span class="sgbd-pill">MySQL</span>
+        <span class="sgbd-pill">PostgreSQL</span>
+        <span class="sgbd-pill">Oracle</span>
+        <span class="sgbd-pill">SQL Server</span>
+        <span class="sgbd-pill">MariaDB</span>
+        <span class="sgbd-pill">SQLite</span>
+      </div>
+      <div class="callout">
+        <div class="callout-title">📚 Analogia da Biblioteca</div>
+        <p><strong style="color:var(--text);">Livros</strong> = dados &nbsp;|&nbsp; <strong style="color:var(--text);">Estantes</strong> = tabelas<br><strong style="color:var(--text);">Bibliotecário</strong> = SGBD<br><br>Sem organização, encontrar uma informação seria demorado e inseguro.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MULTIUSUÁRIO E INTEGRIDADE -->
+<div class="slide" data-part="1" data-title="SGBD Multiusuário e Integridade">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">Seção 3 · Multiusuário</div>
+    <h2>Multiusuário e <span style="color:var(--p1);">Integridade</span></h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div>
+      <p style="font-size:clamp(13px,1.5vw,17px); color:#94a3b8; margin-bottom:14px;">Vários usuários podem acessar o banco simultaneamente, cada um com permissões diferentes.</p>
+      <div class="callout" style="margin-bottom:14px;">
+        <div class="callout-title">🏛️ Exemplo — Prefeitura</div>
+        <p>Um servidor <strong style="color:var(--text);">cadastra</strong> cidadão, outro <strong style="color:var(--text);">consulta</strong> processo, outro <strong style="color:var(--text);">emite</strong> guia e outro <strong style="color:var(--text);">gera</strong> relatório — todos no mesmo banco, com permissões distintas.</p>
+      </div>
+      <div class="callout warn">
+        <div class="callout-title">⚠️ Integridade</div>
+        <p>Garante que os dados sejam corretos, completos, consistentes e confiáveis ao longo do tempo.</p>
+      </div>
+    </div>
+    <div>
+      <div class="tag" style="color:var(--p1); margin-bottom:8px;">Regras de Integridade</div>
+      <table class="data-table p1">
+        <thead><tr><th>Regra</th><th>Exemplo</th></tr></thead>
+        <tbody>
+          <tr><td>🚫 Pedido sem cliente</td><td>Todo pedido precisa ter cliente existente</td></tr>
+          <tr><td>🚫 Nota sem aluno</td><td>Toda nota precisa ter aluno cadastrado</td></tr>
+          <tr><td>🚫 Valor negativo</td><td>Venda não deve ter preço negativo</td></tr>
+          <tr><td>🚫 CPF duplicado</td><td>Mesmo CPF não pode ter dois cadastros</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- SEGURANÇA CIA -->
+<div class="slide" data-part="1" data-title="Segurança — Pilares CIA">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">Seção 3 · Segurança da Informação</div>
+    <h2>Os três pilares da <span style="color:var(--p1);">Segurança</span></h2>
+  </div>
+  <div class="pillar-row">
+    <div class="pillar c">
+      <div class="p-icon">🔒</div>
+      <h4 style="color:var(--p1);">Confidencialidade</h4>
+      <p>Somente pessoas autorizadas acessam determinadas informações. Nem todo usuário deve ter acesso total.</p>
+    </div>
+    <div class="pillar i">
+      <div class="p-icon">✅</div>
+      <h4 style="color:var(--p2);">Integridade</h4>
+      <p>Os dados não devem ser alterados de forma indevida. Garantir dados corretos, completos e consistentes.</p>
+    </div>
+    <div class="pillar a">
+      <div class="p-icon">⚡</div>
+      <h4 style="color:var(--green);">Disponibilidade</h4>
+      <p>O sistema e os dados precisam estar acessíveis quando necessários. Alta disponibilidade é essencial.</p>
+    </div>
+  </div>
+  <div class="callout warn" style="margin-top:20px; max-width:1020px;">
+    <div class="callout-title">⚠️ Atenção Profissional</div>
+    <p>Permissões excessivas causam <strong style="color:var(--text);">vazamento de dados</strong>, <strong style="color:var(--text);">alterações indevidas</strong> e <strong style="color:var(--text);">exclusões acidentais</strong>. Segurança não é apenas criar uma senha.</p>
+  </div>
+</div>
+
+<!-- BACKUP TIPOS -->
+<div class="slide" data-part="1" data-title="Tipos de Backup">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">Seção 4 · Backup e Recuperação</div>
+    <h2>Tipos de <span style="color:var(--p1);">Backup</span></h2>
+  </div>
+  <div class="backup-grid">
+    <div class="backup-card"><div class="b-icon">📦</div><h5>Completo</h5><p>Copia todo o banco. Mais seguro, ocupa mais espaço.</p></div>
+    <div class="backup-card"><div class="b-icon">📈</div><h5>Incremental</h5><p>Copia só o que mudou desde o último backup.</p></div>
+    <div class="backup-card"><div class="b-icon">📊</div><h5>Diferencial</h5><p>Copia o que mudou desde o último backup completo.</p></div>
+    <div class="backup-card"><div class="b-icon">🖥️</div><h5>Local</h5><p>Armazenado em equipamento ou estrutura local.</p></div>
+    <div class="backup-card"><div class="b-icon">☁️</div><h5>Nuvem</h5><p>Ambiente externo com alta disponibilidade.</p></div>
+  </div>
+  <div class="callout danger" style="margin-top:18px; max-width:1040px;">
+    <div class="callout-title">🔴 Frase Importante</div>
+    <p><strong style="color:var(--text);">Quem não testa a restauração do backup não sabe se realmente possui um backup confiável.</strong> Backup bom é aquele que pode ser recuperado quando necessário.</p>
+  </div>
+</div>
+
+<!-- BOAS PRÁTICAS PROTEÇÃO -->
+<div class="slide" data-part="1" data-title="Boas Práticas de Proteção">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">Seção 4 · Política de Proteção</div>
+    <h2>Boas práticas de <span style="color:var(--green);">proteção</span></h2>
+  </div>
+  <div class="three-col" style="max-width:1040px;">
+    <div class="card"><span class="icon">📅</span><h4>Periodicidade</h4><p>Cronograma fixo de backup adequado ao volume de mudanças nos dados.</p></div>
+    <div class="card"><span class="icon">🔒</span><h4>Armazenamento Seguro</h4><p>Cópias em locais seguros, preferencialmente em locais físicos diferentes.</p></div>
+    <div class="card"><span class="icon">👤</span><h4>Controle de Acesso</h4><p>Controlar quem acessa os arquivos de backup. Backup sem controle é vulnerabilidade.</p></div>
+    <div class="card"><span class="icon">🧪</span><h4>Testar Restauração</h4><p>Testar periodicamente para garantir que o backup funciona quando necessário.</p></div>
+    <div class="card"><span class="icon">📋</span><h4>Monitorar Logs</h4><p>Detectar problemas antes que causem perdas irreversíveis de dados.</p></div>
+    <div class="card"><span class="icon">🆘</span><h4>Plano de Contingência</h4><p>Plano definido para situações críticas com responsáveis e prazos claros.</p></div>
+  </div>
+</div>
+
+<!-- MYSQL RELACIONAL -->
+<div class="slide" data-part="1" data-title="Ambiente MySQL — Banco Relacional">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">Seção 5 · Ambiente MySQL</div>
+    <h2>Banco de dados <span style="color:var(--p1);">relacional</span></h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <table class="data-table p1">
+      <thead><tr><th>Conceito</th><th>Explicação</th></tr></thead>
+      <tbody>
+        <tr><td>📋 Tabela</td><td>Estrutura que organiza dados sobre um assunto (alunos, produtos)</td></tr>
+        <tr><td>📌 Coluna</td><td>Campo da tabela: nome, idade, curso, preço</td></tr>
+        <tr><td>📄 Linha</td><td>Registro armazenado: um aluno ou produto específico</td></tr>
+        <tr><td>🔑 Chave Primária</td><td>Identificador único de cada registro (não pode repetir)</td></tr>
+        <tr><td>🔗 Relacionamento</td><td>Ligação lógica entre tabelas: cliente ↔ pedido</td></tr>
+      </tbody>
+    </table>
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <div class="tag" style="color:var(--p1); margin-bottom:0;">Ferramentas para MySQL</div>
+      <div class="tool-row">
+        <div class="tool-chip">MySQL Server</div>
+        <div class="tool-chip">MySQL Workbench</div>
+        <div class="tool-chip">phpMyAdmin</div>
+        <div class="tool-chip">DBeaver</div>
+        <div class="tool-chip">HeidiSQL</div>
+      </div>
+      <div class="callout">
+        <div class="callout-title">💡 Por que MySQL?</div>
+        <p>Gratuito, multiplataforma, muito usado em sistemas web, ERPs, CRMs e projetos de aprendizagem. Ampla comunidade e documentação.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+     SLIDE DE TRANSIÇÃO P1 → P2
+════════════════════════════════════════ -->
+<div class="slide slide-cover transition-cover"
+     data-part="transition" data-title="Intervalo — Transição para Parte 2">
+  <div class="transition-inner">
+    <div class="tag" style="color:var(--muted); margin-bottom:0;">Intervalo / Transição</div>
+    <h2 style="text-align:center;">Parte 1 concluída.<br>Preparando a <span style="color:var(--p2);">Parte 2</span>.</h2>
+    <div class="part-summary-row">
+      <div class="part-box done">
+        <div class="pb-tag">✅ PARTE 1 — CONCLUÍDA</div>
+        <h3 style="color:var(--p1);">Fundamentos de SGBD</h3>
+        <ul>
+          <li>🗄️ O que é SGBD e suas funções</li>
+          <li>🔒 Segurança: Confidencialidade, Integridade, Disponibilidade</li>
+          <li>💾 Backup: tipos e boas práticas</li>
+          <li>🐬 Ambiente MySQL e modelo relacional</li>
+        </ul>
+      </div>
+      <div class="part-arrow">→</div>
+      <div class="part-box next">
+        <div class="pb-tag" style="color:var(--p2);">▶ PARTE 2 — A SEGUIR</div>
+        <h3 style="color:var(--p2);">SQL na Prática</h3>
+        <ul style="color:var(--muted);">
+          <li>⚙️ DDL — criar estruturas</li>
+          <li>✏️ DML — inserir, alterar, excluir</li>
+          <li>🔍 DQL — consultas e SELECT</li>
+          <li>🔐 DCL — permissões de acesso</li>
+        </ul>
+      </div>
+    </div>
+    <p style="font-size:14px; color:var(--muted);">⏸ Momento para perguntas, pausa ou revisão antes de iniciar a Parte 2</p>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+     ██████  PARTE 2 — SQL NA PRÁTICA
+════════════════════════════════════════ -->
+
+<!-- CAPA P2 -->
+<div class="slide slide-cover p2-cover"
+     data-part="2" data-title="Abertura — Parte 2: SQL na Prática">
+  <div class="tag" style="color:var(--p2);">Parte 2 de 2 · SQL na Prática</div>
+  <h1 style="color:var(--p2);">SQL na <span style="color:var(--green);">Prática</span></h1>
+  <p class="subtitle">DDL, DML, DQL, DCL — Consultas, filtros, funções, subconsultas e mini projetos</p>
+  <div style="margin-top:28px; display:grid; grid-template-columns:repeat(4,1fr); gap:12px; max-width:800px; width:100%;">
+    <div style="background:rgba(34,211,238,.06); border:1px solid rgba(34,211,238,.2); border-radius:10px; padding:12px; text-align:center;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:16px; font-weight:700; color:var(--p1); margin-bottom:4px;">DDL</div>
+      <div style="font-size:10px; color:var(--muted);">Estruturas</div>
+    </div>
+    <div style="background:rgba(167,139,250,.06); border:1px solid rgba(167,139,250,.2); border-radius:10px; padding:12px; text-align:center;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:16px; font-weight:700; color:var(--p2); margin-bottom:4px;">DML</div>
+      <div style="font-size:10px; color:var(--muted);">Dados</div>
+    </div>
+    <div style="background:rgba(52,211,153,.06); border:1px solid rgba(52,211,153,.2); border-radius:10px; padding:12px; text-align:center;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:16px; font-weight:700; color:var(--green); margin-bottom:4px;">DQL</div>
+      <div style="font-size:10px; color:var(--muted);">Consultas</div>
+    </div>
+    <div style="background:rgba(251,146,60,.06); border:1px solid rgba(251,146,60,.2); border-radius:10px; padding:12px; text-align:center;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:16px; font-weight:700; color:var(--orange); margin-bottom:4px;">DCL</div>
+      <div style="font-size:10px; color:var(--muted);">Permissões</div>
+    </div>
+  </div>
+</div>
+
+<!-- ROTEIRO P2 -->
+<div class="slide" data-part="2" data-title="Roteiro — Parte 2">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p2);">Parte 2 · Roteiro</div>
+    <h2>O que veremos na <span style="color:var(--p2);">Parte 2</span></h2>
+  </div>
+  <ul class="slide-list">
+    <li><span class="bullet" style="color:var(--p1);">DDL</span><div><strong style="color:var(--text);">Data Definition Language</strong> — CREATE DATABASE, CREATE TABLE, ALTER, DROP</div></li>
+    <li><span class="bullet" style="color:var(--p2);">DML</span><div><strong style="color:var(--text);">Data Manipulation Language</strong> — INSERT, UPDATE, DELETE e cuidados com WHERE</div></li>
+    <li><span class="bullet" style="color:var(--green);">DQL</span><div><strong style="color:var(--text);">Data Query Language</strong> — SELECT, WHERE, ORDER BY, GROUP BY e funções agregadas</div></li>
+    <li><span class="bullet" style="color:var(--orange);">DCL</span><div><strong style="color:var(--text);">Data Control Language</strong> — GRANT e REVOKE para controle de acesso</div></li>
+    <li><span class="bullet">🔁</span><div><strong style="color:var(--text);">Consultas Aninhadas</strong> — subqueries lidas de dentro para fora</div></li>
+    <li><span class="bullet">🛠️</span><div><strong style="color:var(--text);">Mini Projeto</strong> — tabela de produtos com 7 consultas práticas</div></li>
+  </ul>
+</div>
+
+<!-- VISÃO GERAL SQL 4 GRUPOS -->
+<div class="slide" data-part="2" data-title="SQL — Os 4 Grupos de Comandos">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p2);">Seção 6 · SQL</div>
+    <h2>Os 4 grupos de <span style="color:var(--p2);">comandos SQL</span></h2>
+  </div>
+  <div class="sql-groups">
+    <div class="sql-group ddl">
+      <div class="g-label">DDL</div>
+      <div class="g-name">Data Definition Language</div>
+      <div class="g-desc">Define e altera <strong>estruturas</strong> do banco</div>
+      <div class="g-cmds">CREATE · ALTER · DROP</div>
+    </div>
+    <div class="sql-group dml">
+      <div class="g-label">DML</div>
+      <div class="g-name">Data Manipulation Language</div>
+      <div class="g-desc">Manipula os <strong>dados</strong> nas tabelas</div>
+      <div class="g-cmds">INSERT · UPDATE · DELETE</div>
+    </div>
+    <div class="sql-group dql">
+      <div class="g-label">DQL</div>
+      <div class="g-name">Data Query Language</div>
+      <div class="g-desc">Faz <strong>consultas</strong> e transforma dados</div>
+      <div class="g-cmds">SELECT</div>
+    </div>
+    <div class="sql-group dcl">
+      <div class="g-label">DCL</div>
+      <div class="g-name">Data Control Language</div>
+      <div class="g-desc">Controla <strong>permissões</strong> de acesso</div>
+      <div class="g-cmds">GRANT · REVOKE</div>
+    </div>
+  </div>
+  <div class="callout p2" style="margin-top:16px; max-width:1060px;">
+    <div class="callout-title">💡 Correção Técnica</div>
+    <p>DQL é o grupo correto para SELECT. Muitos materiais agrupam SELECT na DML, mas tecnicamente ele pertence à DQL pois apenas consulta dados sem modificá-los.</p>
+  </div>
+</div>
+
+<!-- DDL -->
+<div class="slide" data-part="2" data-title="DDL — Criando Estruturas">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p1);">DDL · Data Definition Language</div>
+    <h2>Criando <span style="color:var(--p1);">estruturas</span> do banco</h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div class="code-block" data-lang="SQL">
+<span class="cmt">-- 1. Criar o banco de dados</span>
+<span class="kw">CREATE DATABASE</span> <span class="tbl">escola</span>;
+
+<span class="cmt">-- 2. Selecionar o banco</span>
+<span class="kw">USE</span> <span class="tbl">escola</span>;
+
+<span class="cmt">-- 3. Criar a tabela alunos</span>
+<span class="kw">CREATE TABLE</span> <span class="tbl">alunos</span> (
+  id    <span class="fn">INT</span> <span class="kw">PRIMARY KEY</span>
+                   <span class="kw">AUTO_INCREMENT</span>,
+  nome  <span class="fn">VARCHAR</span>(<span class="num">100</span>),
+  idade <span class="fn">INT</span>,
+  curso <span class="fn">VARCHAR</span>(<span class="num">100</span>)
+);
+    </div>
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <div class="callout">
+        <div class="callout-title">📌 O que cada parte faz</div>
+        <p><code style="color:var(--green);">INT PRIMARY KEY</code> — número inteiro único por aluno<br><br>
+        <code style="color:var(--green);">AUTO_INCREMENT</code> — ID gerado automaticamente<br><br>
+        <code style="color:var(--green);">VARCHAR(100)</code> — texto de até 100 caracteres</p>
+      </div>
+      <table class="data-table p1">
+        <thead><tr><th>Comando DDL</th><th>Para que serve</th></tr></thead>
+        <tbody>
+          <tr><td>CREATE DATABASE</td><td>Cria um novo banco</td></tr>
+          <tr><td>CREATE TABLE</td><td>Cria uma tabela</td></tr>
+          <tr><td>ALTER TABLE</td><td>Modifica a estrutura</td></tr>
+          <tr><td>DROP TABLE</td><td>Exclui uma tabela</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- DML -->
+<div class="slide" data-part="2" data-title="DML — Inserindo, Alterando e Excluindo">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p2);">DML · Data Manipulation Language</div>
+    <h2>Inserindo, <span style="color:var(--p2);">alterando</span> e excluindo dados</h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div class="code-block" data-lang="SQL" style="font-size:clamp(10px,1.15vw,13px);">
+<span class="cmt">-- INSERT: adicionar novo registro</span>
+<span class="kw">INSERT INTO</span> <span class="tbl">alunos</span>
+  (nome, idade, curso)
+<span class="kw">VALUES</span>
+  (<span class="str">'Maria'</span>, <span class="num">22</span>, <span class="str">'Banco de Dados'</span>);
+
+<span class="cmt">-- UPDATE: alterar dados existentes</span>
+<span class="kw">UPDATE</span> <span class="tbl">alunos</span>
+<span class="kw">SET</span> curso = <span class="str">'Adm. de Banco de Dados'</span>
+<span class="kw">WHERE</span> id = <span class="num">1</span>;
+
+<span class="cmt">-- DELETE: excluir um registro</span>
+<span class="kw">DELETE FROM</span> <span class="tbl">alunos</span>
+<span class="kw">WHERE</span> id = <span class="num">1</span>;
+    </div>
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <div class="callout danger">
+        <div class="callout-title">🔴 Cuidado crítico!</div>
+        <p><strong style="color:var(--text);">Sempre confirme o WHERE</strong> antes de executar UPDATE ou DELETE.<br><br>
+        Sem WHERE:<br>
+        • <code style="color:var(--red);">UPDATE</code> altera <strong>todos</strong> os registros<br>
+        • <code style="color:var(--red);">DELETE</code> exclui <strong>todos</strong> os dados da tabela</p>
+      </div>
+      <div class="callout warn">
+        <div class="callout-title">⚠️ Boa Prática</div>
+        <p>Antes de um DELETE ou UPDATE importante, execute primeiro um SELECT com o mesmo WHERE para confirmar quais registros serão afetados.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DQL SELECT -->
+<div class="slide" data-part="2" data-title="DQL — Consultando com SELECT">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--green);">DQL · Data Query Language</div>
+    <h2>Consultando dados com <span style="color:var(--green);">SELECT</span></h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div style="display:flex; flex-direction:column; gap:12px;">
+      <div class="code-block" data-lang="SQL">
+<span class="cmt">-- Todas as colunas</span>
+<span class="kw">SELECT</span> * <span class="kw">FROM</span> <span class="tbl">alunos</span>;
+
+<span class="cmt">-- Colunas específicas</span>
+<span class="kw">SELECT</span> nome, curso <span class="kw">FROM</span> <span class="tbl">alunos</span>;
+
+<span class="cmt">-- Filtrar com WHERE</span>
+<span class="kw">SELECT</span> nome, idade <span class="kw">FROM</span> <span class="tbl">alunos</span>
+<span class="kw">WHERE</span> idade >= <span class="num">18</span>;
+
+<span class="cmt">-- Ordenar com ORDER BY</span>
+<span class="kw">SELECT</span> nome, idade <span class="kw">FROM</span> <span class="tbl">alunos</span>
+<span class="kw">ORDER BY</span> nome <span class="kw">ASC</span>;
+      </div>
+      <div class="callout ok">
+        <div class="callout-title">💡 Dica Profissional</div>
+        <p><code style="color:var(--green);">SELECT *</code> retorna todas as colunas. Em produção, selecione apenas as necessárias — melhora a performance.</p>
+      </div>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:12px;">
+      <div style="background:var(--code-bg); border:1px solid var(--border); border-radius:10px; padding:14px; overflow-x:auto;">
+        <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--muted); margin-bottom:8px; letter-spacing:2px;">RESULTADO EXEMPLO</div>
+        <table class="result-table">
+          <thead><tr><th>id</th><th>nome</th><th>idade</th><th>curso</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Ana</td><td>20</td><td>Banco de Dados</td></tr>
+            <tr><td>2</td><td>Carlos</td><td>25</td><td>Redes</td></tr>
+            <tr><td>3</td><td>Mariana</td><td>19</td><td>Banco de Dados</td></tr>
+            <tr><td>4</td><td>João</td><td>30</td><td>Programação</td></tr>
+            <tr><td>5</td><td>Fernanda</td><td>22</td><td>Banco de Dados</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <table class="data-table p1">
+        <thead><tr><th>Cláusula</th><th>Para que serve</th></tr></thead>
+        <tbody>
+          <tr><td>WHERE</td><td>Filtrar registros por condição</td></tr>
+          <tr><td>ORDER BY</td><td>Ordenar resultados (ASC/DESC)</td></tr>
+          <tr><td>GROUP BY</td><td>Agrupar por categoria</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- FUNÇÕES AGREGADAS -->
+<div class="slide" data-part="2" data-title="Funções Agregadas — COUNT, AVG, SUM, MIN, MAX">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--green);">DQL · Funções Agregadas</div>
+    <h2>Transformando dados em <span style="color:var(--green);">informação</span></h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div class="code-block" data-lang="SQL">
+<span class="cmt">-- Contar total de alunos</span>
+<span class="kw">SELECT</span> <span class="fn">COUNT</span>(*) <span class="kw">AS</span> total_alunos
+<span class="kw">FROM</span> <span class="tbl">alunos</span>;
+
+<span class="cmt">-- Média de idade</span>
+<span class="kw">SELECT</span> <span class="fn">AVG</span>(idade) <span class="kw">AS</span> media_idade
+<span class="kw">FROM</span> <span class="tbl">alunos</span>;
+
+<span class="cmt">-- Total de alunos por curso</span>
+<span class="kw">SELECT</span> curso,
+       <span class="fn">COUNT</span>(*) <span class="kw">AS</span> total
+<span class="kw">FROM</span> <span class="tbl">alunos</span>
+<span class="kw">GROUP BY</span> curso;
+    </div>
+    <div style="display:flex; flex-direction:column; gap:12px;">
+      <div class="fn-grid">
+        <div class="fn-card"><div class="fn-name">COUNT</div><p>Conta registros</p></div>
+        <div class="fn-card"><div class="fn-name">AVG</div><p>Calcula média</p></div>
+        <div class="fn-card"><div class="fn-name">SUM</div><p>Soma valores</p></div>
+        <div class="fn-card"><div class="fn-name">MIN</div><p>Menor valor</p></div>
+        <div class="fn-card"><div class="fn-name">MAX</div><p>Maior valor</p></div>
+      </div>
+      <div style="background:var(--code-bg); border:1px solid var(--border); border-radius:10px; padding:12px; overflow-x:auto;">
+        <table class="result-table">
+          <thead><tr><th>curso</th><th>total</th></tr></thead>
+          <tbody>
+            <tr><td>Banco de Dados</td><td>3</td></tr>
+            <tr><td>Programação</td><td>1</td></tr>
+            <tr><td>Redes</td><td>1</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout ok">
+        <div class="callout-title">📊 Da Consulta ao Relatório</div>
+        <p>SELECT com filtros, agrupamentos e funções = dados brutos → informação organizada. Base de relatórios e painéis gerenciais.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DCL -->
+<div class="slide" data-part="2" data-title="DCL — Controlando Permissões">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--orange);">DCL · Data Control Language</div>
+    <h2>Controlando <span style="color:var(--orange);">permissões</span> de acesso</h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div class="code-block" data-lang="SQL">
+<span class="cmt">-- Conceder permissão de SELECT</span>
+<span class="kw">GRANT</span> <span class="kw">SELECT</span>
+  <span class="kw">ON</span> <span class="tbl">escola</span>.*
+  <span class="kw">TO</span> <span class="str">'usuario'</span>@<span class="str">'localhost'</span>;
+
+<span class="cmt">-- Remover permissão</span>
+<span class="kw">REVOKE</span> <span class="kw">SELECT</span>
+  <span class="kw">ON</span> <span class="tbl">escola</span>.*
+  <span class="kw">FROM</span> <span class="str">'usuario'</span>@<span class="str">'localhost'</span>;
+
+<span class="cmt">-- Permissões específicas</span>
+<span class="kw">GRANT</span> <span class="kw">SELECT</span>, <span class="kw">INSERT</span>
+  <span class="kw">ON</span> <span class="tbl">escola</span>.alunos
+  <span class="kw">TO</span> <span class="str">'secretaria'</span>@<span class="str">'localhost'</span>;
+    </div>
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <table class="data-table p1">
+        <thead><tr><th>Comando</th><th>O que faz</th></tr></thead>
+        <tbody>
+          <tr><td>GRANT</td><td>Concede permissões ao usuário</td></tr>
+          <tr><td>REVOKE</td><td>Remove permissões concedidas</td></tr>
+        </tbody>
+      </table>
+      <div class="callout warn">
+        <div class="callout-title">⚠️ Princípio do Menor Privilégio</div>
+        <p>Cada usuário recebe apenas o acesso necessário para sua função. Permissões excessivas são a causa mais comum de vazamentos e danos acidentais.</p>
+      </div>
+      <div class="callout">
+        <div class="callout-title">🏛️ Exemplo na Prefeitura</div>
+        <p>Financeiro acessa folha. RH acessa dados funcionais. TI tem acesso estrutural. Cada setor com o que precisa, nada além.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SUBCONSULTA -->
+<div class="slide" data-part="2" data-title="Consultas Aninhadas (Subqueries)">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p2);">Seção 8 · Consultas Avançadas</div>
+    <h2>Consultas <span style="color:var(--p2);">aninhadas</span> — subqueries</h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <div class="code-block" data-lang="SQL">
+<span class="cmt">-- Alunos acima da média de idade</span>
+<span class="kw">SELECT</span> nome, idade
+<span class="kw">FROM</span> <span class="tbl">alunos</span>
+<span class="kw">WHERE</span> idade > (
+  <span class="kw">SELECT</span> <span class="fn">AVG</span>(idade)
+  <span class="kw">FROM</span> <span class="tbl">alunos</span>
+);
+      </div>
+      <div class="callout p2">
+        <div class="callout-title">🔁 Como ler a consulta</div>
+        <p><strong style="color:var(--text);">De dentro para fora:</strong><br><br>
+        1. Calcular: <code style="color:var(--green);">AVG(idade)</code> = 23.2<br>
+        2. Filtrar: idade &gt; 23.2<br>
+        3. Resultado: Carlos (25) e João (30)</p>
+      </div>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:12px;">
+      <div style="background:var(--code-bg); border:1px solid var(--border); border-radius:10px; padding:14px;">
+        <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--muted); margin-bottom:8px; letter-spacing:2px;">RESULTADO</div>
+        <table class="result-table">
+          <thead><tr><th>nome</th><th>idade</th></tr></thead>
+          <tbody>
+            <tr><td>Carlos</td><td>25</td></tr>
+            <tr><td>João</td><td>30</td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:8px; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--muted);">Média calculada: 23.2 anos</div>
+      </div>
+      <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px;">
+        <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p2); letter-spacing:2px; margin-bottom:8px;">QUANDO USAR?</div>
+        <ul style="list-style:none; display:flex; flex-direction:column; gap:6px;">
+          <li style="font-size:clamp(11px,1.2vw,14px); color:#94a3b8;">→ Comparar com valor calculado dinamicamente</li>
+          <li style="font-size:clamp(11px,1.2vw,14px); color:#94a3b8;">→ Filtrar com base em dados de outra tabela</li>
+          <li style="font-size:clamp(11px,1.2vw,14px); color:#94a3b8;">→ Evitar múltiplas consultas separadas</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PRÁTICA GUIADA -->
+<div class="slide" data-part="2" data-title="Prática Guiada — Banco Escola">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p2);">Seção 9 · Prática Guiada</div>
+    <h2>Mão na massa: <span style="color:var(--green);">banco escola</span></h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--green); letter-spacing:2px;">PASSO 1 E 2: CRIAR E INSERIR</div>
+      <div class="code-block" data-lang="SQL" style="font-size:clamp(10px,1.05vw,13px);">
+<span class="kw">CREATE DATABASE</span> <span class="tbl">escola</span>;
+<span class="kw">USE</span> <span class="tbl">escola</span>;
+<span class="kw">CREATE TABLE</span> <span class="tbl">alunos</span> (
+  id    <span class="fn">INT</span> <span class="kw">PRIMARY KEY AUTO_INCREMENT</span>,
+  nome  <span class="fn">VARCHAR</span>(<span class="num">100</span>),
+  idade <span class="fn">INT</span>,
+  curso <span class="fn">VARCHAR</span>(<span class="num">100</span>)
+);
+<span class="kw">INSERT INTO</span> <span class="tbl">alunos</span> (nome, idade, curso)
+<span class="kw">VALUES</span>
+  (<span class="str">'Ana'</span>,<span class="num">20</span>,<span class="str">'Banco de Dados'</span>),
+  (<span class="str">'Carlos'</span>,<span class="num">25</span>,<span class="str">'Redes'</span>),
+  (<span class="str">'Mariana'</span>,<span class="num">19</span>,<span class="str">'Banco de Dados'</span>),
+  (<span class="str">'João'</span>,<span class="num">30</span>,<span class="str">'Programação'</span>),
+  (<span class="str">'Fernanda'</span>,<span class="num">22</span>,<span class="str">'Banco de Dados'</span>);
+      </div>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--green); letter-spacing:2px;">PASSO 3: CONSULTAS</div>
+      <div class="code-block" data-lang="SQL" style="font-size:clamp(10px,1.05vw,13px);">
+<span class="cmt">-- Todos os registros</span>
+<span class="kw">SELECT</span> * <span class="kw">FROM</span> <span class="tbl">alunos</span>;
+
+<span class="cmt">-- Alunos do curso BD</span>
+<span class="kw">SELECT</span> nome, curso <span class="kw">FROM</span> <span class="tbl">alunos</span>
+<span class="kw">WHERE</span> curso = <span class="str">'Banco de Dados'</span>;
+
+<span class="cmt">-- Total por curso</span>
+<span class="kw">SELECT</span> curso, <span class="fn">COUNT</span>(*) <span class="kw">AS</span> total
+<span class="kw">FROM</span> <span class="tbl">alunos</span>
+<span class="kw">GROUP BY</span> curso;
+
+<span class="cmt">-- Acima da média</span>
+<span class="kw">SELECT</span> nome, idade <span class="kw">FROM</span> <span class="tbl">alunos</span>
+<span class="kw">WHERE</span> idade > (
+  <span class="kw">SELECT</span> <span class="fn">AVG</span>(idade) <span class="kw">FROM</span> <span class="tbl">alunos</span>
+);
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PERGUNTAS VERIFICAÇÃO -->
+<div class="slide slide-cover p2-cover" data-part="2" data-title="Verificação de Aprendizagem">
+  <div class="tag" style="color:var(--p2);">Seção 9 · Verificação de Aprendizagem</div>
+  <h2>Responda após executar os <span style="color:var(--green);">comandos</span></h2>
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; max-width:900px; margin-top:20px; width:100%;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px 18px; display:flex; gap:12px;">
+      <span style="font-family:'JetBrains Mono',monospace; color:var(--p2); font-size:16px; font-weight:700; flex-shrink:0;">01</span>
+      <p style="font-size:clamp(13px,1.4vw,16px); color:var(--text);">Quantos alunos foram cadastrados?</p>
+    </div>
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px 18px; display:flex; gap:12px;">
+      <span style="font-family:'JetBrains Mono',monospace; color:var(--p2); font-size:16px; font-weight:700; flex-shrink:0;">02</span>
+      <p style="font-size:clamp(13px,1.4vw,16px); color:var(--text);">Quais alunos pertencem ao curso "Banco de Dados"?</p>
+    </div>
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px 18px; display:flex; gap:12px;">
+      <span style="font-family:'JetBrains Mono',monospace; color:var(--p2); font-size:16px; font-weight:700; flex-shrink:0;">03</span>
+      <p style="font-size:clamp(13px,1.4vw,16px); color:var(--text);">Qual curso possui mais alunos cadastrados?</p>
+    </div>
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px 18px; display:flex; gap:12px;">
+      <span style="font-family:'JetBrains Mono',monospace; color:var(--p2); font-size:16px; font-weight:700; flex-shrink:0;">04</span>
+      <p style="font-size:clamp(13px,1.4vw,16px); color:var(--text);">Quais alunos estão acima da média de idade?</p>
+    </div>
+  </div>
+  <div class="callout danger" style="margin-top:16px; max-width:900px;">
+    <div class="callout-title">🔴 Questão de Raciocínio</div>
+    <p style="font-size:clamp(13px,1.4vw,17px);">O que aconteceria se <code style="color:var(--red);">DELETE FROM alunos;</code> fosse executado <strong style="color:var(--text);">sem WHERE</strong>?</p>
+  </div>
+</div>
+
+<!-- MINI PROJETO PRODUTOS -->
+<div class="slide" data-part="2" data-title="Mini Projeto — Tabela de Produtos">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p2);">Seção 10 · Mini Projeto Final</div>
+    <h2>Projeto: tabela de <span style="color:var(--p2);">Produtos</span></h2>
+  </div>
+  <div class="two-col" style="max-width:1040px;">
+    <div class="code-block" data-lang="SQL" style="font-size:clamp(10px,1.1vw,13px);">
+<span class="kw">CREATE TABLE</span> <span class="tbl">produtos</span> (
+  id         <span class="fn">INT</span> <span class="kw">PRIMARY KEY AUTO_INCREMENT</span>,
+  nome       <span class="fn">VARCHAR</span>(<span class="num">100</span>),
+  categoria  <span class="fn">VARCHAR</span>(<span class="num">100</span>),
+  preco      <span class="fn">DECIMAL</span>(<span class="num">10</span>,<span class="num">2</span>),
+  quantidade <span class="fn">INT</span>
+);
+
+<span class="kw">INSERT INTO</span> <span class="tbl">produtos</span>
+  (nome, categoria, preco, quantidade)
+<span class="kw">VALUES</span>
+  (<span class="str">'Mouse'</span>,   <span class="str">'Informática'</span>, <span class="num">59.90</span>,  <span class="num">20</span>),
+  (<span class="str">'Teclado'</span>, <span class="str">'Informática'</span>, <span class="num">120.00</span>, <span class="num">15</span>),
+  (<span class="str">'Monitor'</span>, <span class="str">'Informática'</span>, <span class="num">899.90</span>,  <span class="num">5</span>),
+  (<span class="str">'Caderno'</span>, <span class="str">'Papelaria'</span>,   <span class="num">24.90</span>,  <span class="num">40</span>),
+  (<span class="str">'Caneta'</span>,  <span class="str">'Papelaria'</span>,    <span class="num">3.50</span>, <span class="num">100</span>);
+    </div>
+    <div>
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p2); letter-spacing:2px; margin-bottom:10px;">7 CONSULTAS PROPOSTAS</div>
+      <ul style="list-style:none; display:flex; flex-direction:column; gap:7px;">
+        <li style="display:flex; gap:10px; font-size:clamp(12px,1.3vw,15px); color:#94a3b8;"><span style="color:var(--p2); font-family:'JetBrains Mono',monospace; font-weight:700; font-size:13px;">01</span> Listar todos os produtos</li>
+        <li style="display:flex; gap:10px; font-size:clamp(12px,1.3vw,15px); color:#94a3b8;"><span style="color:var(--p2); font-family:'JetBrains Mono',monospace; font-weight:700; font-size:13px;">02</span> Apenas produtos de Informática</li>
+        <li style="display:flex; gap:10px; font-size:clamp(12px,1.3vw,15px); color:#94a3b8;"><span style="color:var(--p2); font-family:'JetBrains Mono',monospace; font-weight:700; font-size:13px;">03</span> Produtos com preço maior que 100</li>
+        <li style="display:flex; gap:10px; font-size:clamp(12px,1.3vw,15px); color:#94a3b8;"><span style="color:var(--p2); font-family:'JetBrains Mono',monospace; font-weight:700; font-size:13px;">04</span> Total de produtos por categoria</li>
+        <li style="display:flex; gap:10px; font-size:clamp(12px,1.3vw,15px); color:#94a3b8;"><span style="color:var(--p2); font-family:'JetBrains Mono',monospace; font-weight:700; font-size:13px;">05</span> Preço médio de todos os produtos</li>
+        <li style="display:flex; gap:10px; font-size:clamp(12px,1.3vw,15px); color:#94a3b8;"><span style="color:var(--p2); font-family:'JetBrains Mono',monospace; font-weight:700; font-size:13px;">06</span> Produto mais caro (MAX)</li>
+        <li style="display:flex; gap:10px; font-size:clamp(12px,1.3vw,15px); color:#94a3b8;"><span style="color:var(--p2); font-family:'JetBrains Mono',monospace; font-weight:700; font-size:13px;">07</span> Produtos com quantidade menor que 10</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- REVISÃO QUIZ -->
+<div class="slide" data-part="2" data-title="Revisão Final — Quiz">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p2);">Seção 11 · Revisão Final</div>
+    <h2>Quiz rápido — <span style="color:var(--p1);">perguntas</span> e <span style="color:var(--green);">respostas</span></h2>
+  </div>
+  <table class="data-table p2" style="max-width:1000px;">
+    <thead><tr><th>Pergunta</th><th>Resposta esperada</th></tr></thead>
+    <tbody>
+      <tr><td>O que é SGBD?</td><td>Software que gerencia banco de dados com organização, segurança e acesso eficiente</td></tr>
+      <tr><td>Para que serve SQL?</td><td>Criar, consultar, manipular e controlar dados em bancos relacionais</td></tr>
+      <tr><td>O que é DDL?</td><td>Data Definition Language — CREATE, ALTER, DROP (estruturas)</td></tr>
+      <tr><td>O que é DML?</td><td>Data Manipulation Language — INSERT, UPDATE, DELETE (dados)</td></tr>
+      <tr><td>O que é DQL?</td><td>Data Query Language — SELECT e suas cláusulas (consultas)</td></tr>
+      <tr><td>O que é DCL?</td><td>Data Control Language — GRANT e REVOKE (permissões)</td></tr>
+      <tr><td>Por que backup é importante?</td><td>Para recuperar dados em caso de falha, erro humano ou perda</td></tr>
+      <tr><td>O que é integridade?</td><td>Garantia de que os dados permanecem corretos, completos e consistentes</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- GLOSSÁRIO -->
+<div class="slide" data-part="2" data-title="Glossário Essencial">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p2);">Seção 12 · Referência</div>
+    <h2>Glossário <span style="color:var(--p2);">essencial</span></h2>
+  </div>
+  <div class="glos-grid" style="max-width:1000px;">
+    <div class="glos-item"><span class="glos-term">Banco de dados</span><p>Conjunto organizado de informações armazenadas de forma estruturada</p></div>
+    <div class="glos-item"><span class="glos-term">SGBD</span><p>Sistema de software que gerencia criação, acesso, controle e segurança dos dados</p></div>
+    <div class="glos-item"><span class="glos-term">Tabela</span><p>Estrutura formada por linhas (registros) e colunas (campos)</p></div>
+    <div class="glos-item"><span class="glos-term">Chave Primária</span><p>Campo que identifica cada registro de forma única — não pode repetir</p></div>
+    <div class="glos-item"><span class="glos-term">SQL</span><p>Structured Query Language — linguagem padrão para banco de dados relacionais</p></div>
+    <div class="glos-item"><span class="glos-term">Backup</span><p>Cópia de segurança dos dados para proteger contra perdas ou falhas</p></div>
+    <div class="glos-item"><span class="glos-term">Permissão</span><p>Autorização concedida a um usuário para acessar ou executar ações no banco</p></div>
+    <div class="glos-item"><span class="glos-term">Subconsulta</span><p>Consulta SQL inserida dentro de outra — leia sempre de dentro para fora</p></div>
+  </div>
+</div>
+
+<!-- GUIA RÁPIDO -->
+<div class="slide" data-part="2" data-title="Guia Rápido de Comandos SQL">
+  <div class="slide-header">
+    <div class="tag" style="color:var(--p2);">Seção 13 · Referência Rápida</div>
+    <h2>Guia rápido de <span style="color:var(--p2);">comandos SQL</span></h2>
+  </div>
+  <table class="cmd-table" style="max-width:1040px;">
+    <thead><tr><th>Comando</th><th>Para que serve</th><th>Exemplo curto</th></tr></thead>
+    <tbody>
+      <tr><td>CREATE DATABASE</td><td>Criar banco de dados</td><td>CREATE DATABASE escola;</td></tr>
+      <tr><td>CREATE TABLE</td><td>Criar tabela</td><td>CREATE TABLE alunos (...);</td></tr>
+      <tr><td>INSERT INTO</td><td>Inserir dados</td><td>INSERT INTO alunos (...) VALUES (...);</td></tr>
+      <tr><td>SELECT</td><td>Consultar dados</td><td>SELECT * FROM alunos;</td></tr>
+      <tr><td>WHERE</td><td>Filtrar registros</td><td>WHERE idade >= 18</td></tr>
+      <tr><td>ORDER BY</td><td>Ordenar resultado</td><td>ORDER BY nome ASC</td></tr>
+      <tr><td>GROUP BY</td><td>Agrupar resultado</td><td>GROUP BY curso</td></tr>
+      <tr><td>UPDATE</td><td>Alterar dados</td><td>UPDATE alunos SET curso = '...' WHERE id = 1;</td></tr>
+      <tr><td>DELETE</td><td>Excluir dados</td><td>DELETE FROM alunos WHERE id = 1;</td></tr>
+      <tr><td>GRANT</td><td>Conceder permissão</td><td>GRANT SELECT ON escola.* TO usuario;</td></tr>
+      <tr><td>REVOKE</td><td>Remover permissão</td><td>REVOKE SELECT ON escola.* FROM usuario;</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ENCERRAMENTO -->
+<div class="slide slide-cover p2-cover" data-part="2" data-title="Encerramento — Aula Concluída">
+  <div class="tag" style="color:var(--muted);">Encerramento · Aula Completa</div>
+  <h2 style="max-width:800px; text-align:center; line-height:1.3;">
+    "<span style="color:var(--p1);">Dados</span> bem organizados geram informação.<br>
+    Informação bem analisada gera <span style="color:var(--p2);">conhecimento</span>.<br>
+    Conhecimento bem aplicado gera melhores <span style="color:var(--green);">decisões</span>."
+  </h2>
+  <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:14px; max-width:820px; margin-top:28px; width:100%;">
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; text-align:center;">
+      <div style="font-size:30px; margin-bottom:8px;">🎯</div>
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p1); letter-spacing:2px; margin-bottom:6px;">PRÓXIMO PASSO</div>
+      <p style="font-size:12px;">Pratique os comandos no MySQL Workbench ou phpMyAdmin com banco real</p>
+    </div>
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; text-align:center;">
+      <div style="font-size:30px; margin-bottom:8px;">📂</div>
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--p2); letter-spacing:2px; margin-bottom:6px;">MATERIAL</div>
+      <p style="font-size:12px;">Acesse esta apresentação no GitHub disponibilizado pelo professor</p>
+    </div>
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; text-align:center;">
+      <div style="font-size:30px; margin-bottom:8px;">💡</div>
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--green); letter-spacing:2px; margin-bottom:6px;">LEMBRE-SE</div>
+      <p style="font-size:12px;">A memorização dos comandos vem com a prática. Não desista na primeira dificuldade.</p>
+    </div>
+  </div>
+  <p style="margin-top:20px; font-size:13px; color:var(--muted);">Prof. Reinaldo Rodrigues · SGBD e SQL · Aula completa ✅</p>
+</div>
+
+</div><!-- end slideshow -->
+
+<!-- NAV -->
+<nav class="nav" id="navBar">
+  <button id="btnPrev" onclick="navigate(-1)" disabled>←</button>
+  <div class="nav-divider"></div>
+  <div class="part-dots">
+    <div class="part-dot p1 active" id="dot1" title="Parte 1"></div>
+    <div class="part-dot p2" id="dot2" title="Parte 2"></div>
+  </div>
+  <div class="nav-divider"></div>
+  <span id="progressText">1 / —</span>
+  <div class="nav-divider"></div>
+  <button id="btnNext" onclick="navigate(1)">→</button>
+</nav>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────
+const slides   = Array.from(document.querySelectorAll('.slide'));
+const total    = slides.length;
+let current    = 0;
+
+document.getElementById('totalSlides').textContent = total;
+
+// Part map: 0=cover, 1=p1, transition=transition, 2=p2
+function getPart(idx) {
+  return slides[idx].dataset.part || '0';
+}
+function getTitle(idx) {
+  return slides[idx].dataset.title || '';
+}
+
+// ── NAVIGATE ──────────────────────────────────────────────────
+function navigate(dir) {
+  const next = current + dir;
+  if (next < 0 || next >= total) return;
+
+  slides[current].classList.remove('active');
+  slides[current].classList.add('exit');
+  const prev = current;
+  setTimeout(() => slides[prev].classList.remove('exit'), 500);
+
+  current = next;
+  slides[current].classList.add('active');
+  updateUI();
+}
+
+// ── UPDATE UI ─────────────────────────────────────────────────
+function updateUI() {
+  const part  = getPart(current);
+  const title = getTitle(current);
+
+  // progress bar
+  document.getElementById('progressBar').style.width =
+    `${((current + 1) / total) * 100}%`;
+
+  // nav buttons
+  document.getElementById('btnPrev').disabled = current === 0;
+  document.getElementById('btnNext').disabled = current === total - 1;
+
+  // progress text
+  document.getElementById('progressText').textContent =
+    `${current + 1} / ${total}`;
+
+  // HUD title
+  document.getElementById('hudTitle').textContent = title;
+
+  // Part badge + strip + nav border
+  const badge = document.getElementById('partBadge');
+  const strip = document.getElementById('partStrip');
+  const nav   = document.getElementById('navBar');
+  const d1    = document.getElementById('dot1');
+  const d2    = document.getElementById('dot2');
+
+  if (part === '1' || part === '0') {
+    badge.textContent = part === '0' ? 'AULA COMPLETA' : 'PARTE 1 — FUNDAMENTOS';
+    badge.className = 'p1';
+    strip.style.background =
+      'linear-gradient(180deg, #22d3ee 0%, rgba(34,211,238,.3) 100%)';
+    nav.style.borderColor = 'rgba(34,211,238,.25)';
+    d1.classList.add('active');
+    d2.classList.remove('active');
+  } else if (part === 'transition') {
+    badge.textContent = 'INTERVALO';
+    badge.className = 'p1';
+    strip.style.background =
+      'linear-gradient(180deg, #22d3ee 0%, #a78bfa 100%)';
+    nav.style.borderColor = 'rgba(167,139,250,.15)';
+    d1.classList.add('active');
+    d2.classList.add('active');
+  } else {
+    badge.textContent = 'PARTE 2 — SQL NA PRÁTICA';
+    badge.className = 'p2';
+    strip.style.background =
+      'linear-gradient(180deg, #a78bfa 0%, rgba(167,139,250,.3) 100%)';
+    nav.style.borderColor = 'rgba(167,139,250,.25)';
+    d1.classList.remove('active');
+    d2.classList.add('active');
+  }
+}
+
+// ── KEYBOARD ──────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') {
+    e.preventDefault(); navigate(1);
+  }
+  if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp') {
+    e.preventDefault(); navigate(-1);
+  }
+  if (e.key === 'f' || e.key === 'F') {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  }
+});
+
+// ── INIT ──────────────────────────────────────────────────────
+updateUI();
+</script>
+</body>
+</html>
